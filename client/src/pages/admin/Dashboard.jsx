@@ -7,17 +7,14 @@ import {
   Calendar,
   Building2,
   ListOrdered,
-  BarChart3,
-  TrendingUp,
   Clock,
   CheckCircle,
-  XCircle,
   RefreshCw,
   ArrowUpRight
 } from 'lucide-react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, LineChart, Line, PieChart, Pie,
+  ResponsiveContainer, PieChart, Pie,
   Cell, Legend, AreaChart, Area
 } from 'recharts'
 import DashboardLayout from '../../components/common/DashboardLayout'
@@ -33,14 +30,24 @@ const adminLinks = [
 ]
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-// Chart palette pulled into the emerald/sky family so it matches the rest of the app
-const COLORS = ['#10b981', '#0ea5e9', '#14b8a6', '#06b6d4', '#84cc16', '#6366f1']
+// One restrained palette reused across every chart, card and badge on this page.
+const COLORS = ['#0f766e', '#0284c7', '#6366f1', '#f59e0b', '#e11d48', '#64748b']
+
+const STATUS_STYLES = {
+  pending:     'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200',
+  confirmed:   'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200',
+  queued:      'bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-200',
+  in_progress: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200',
+  completed:   'bg-slate-100 text-slate-500 ring-1 ring-inset ring-slate-200',
+  cancelled:   'bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-200',
+}
+const statusBadge = (s) => STATUS_STYLES[s] || 'bg-slate-100 text-slate-500 ring-1 ring-inset ring-slate-200'
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-slate-900 border border-emerald-800/40 rounded-xl p-3 shadow-xl text-xs">
-        <p className="font-bold text-white mb-2">{label}</p>
+      <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-lg text-xs">
+        <p className="font-semibold text-slate-800 mb-1.5">{label}</p>
         {payload.map((p, i) => (
           <p key={i} style={{ color: p.color }} className="font-medium">{p.name}: {p.value}</p>
         ))}
@@ -48,6 +55,24 @@ const CustomTooltip = ({ active, payload, label }) => {
     )
   }
   return null
+}
+
+// Shared card chrome so every panel on the page reads as part of one system.
+function Panel({ title, subtitle, action, children, className = '' }) {
+  return (
+    <div className={`bg-white border border-slate-200 rounded-xl p-6 shadow-sm ${className}`}>
+      {(title || action) && (
+        <div className="flex items-start justify-between mb-5">
+          <div>
+            {title && <h2 className="text-sm font-bold text-slate-800">{title}</h2>}
+            {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+          </div>
+          {action}
+        </div>
+      )}
+      {children}
+    </div>
+  )
 }
 
 export default function AdminDashboard() {
@@ -119,180 +144,152 @@ export default function AdminDashboard() {
     ? Math.round((appointments.filter(a => a.status === 'completed').length / appointments.length) * 100)
     : 0
 
-  // KPI cards now carry a full gradient token instead of a flat rgba tint,
-  // plus a "chip" solid-color badge so each card reads as a distinct block
-  // rather than four near-identical white boxes.
   const kpiCards = [
     {
-      label: 'Total Appointments',
+      label: 'Total appointments',
       value: appointments.length,
       sub: `${todayApts.length} today`,
       icon: Calendar,
-      trend: '+12%',
-      grad: 'from-emerald-50 via-white to-white',
-      border: 'border-emerald-100 hover:border-emerald-300',
-      chip: 'bg-emerald-500 shadow-emerald-200',
-      text: 'text-emerald-700',
-      pill: 'bg-emerald-100 text-emerald-700',
+      accent: 'bg-teal-100 text-teal-700',
     },
     {
-      label: 'Total Patients',
+      label: 'Total patients',
       value: uniquePatients.length,
       sub: 'Registered patients',
       icon: Users,
-      trend: '+8%',
-      grad: 'from-sky-50 via-white to-white',
-      border: 'border-sky-100 hover:border-sky-300',
-      chip: 'bg-sky-500 shadow-sky-200',
-      text: 'text-sky-700',
-      pill: 'bg-sky-100 text-sky-700',
+      accent: 'bg-sky-100 text-sky-700',
     },
     {
-      label: 'Active Doctors',
+      label: 'Active doctors',
       value: doctors.length,
       sub: `${departments.length} departments`,
       icon: Stethoscope,
-      trend: 'Active',
-      grad: 'from-teal-50 via-white to-white',
-      border: 'border-teal-100 hover:border-teal-300',
-      chip: 'bg-teal-500 shadow-teal-200',
-      text: 'text-teal-700',
-      pill: 'bg-teal-100 text-teal-700',
+      accent: 'bg-indigo-100 text-indigo-700',
     },
     {
-      label: 'Completion Rate',
+      label: 'Completion rate',
       value: `${completionRate}%`,
       sub: `${appointments.filter(a => a.status === 'completed').length} completed`,
       icon: CheckCircle,
-      trend: 'Overall',
-      grad: 'from-cyan-50 via-white to-white',
-      border: 'border-cyan-100 hover:border-cyan-300',
-      chip: 'bg-cyan-500 shadow-cyan-200',
-      text: 'text-cyan-700',
-      pill: 'bg-cyan-100 text-cyan-700',
+      accent: 'bg-emerald-100 text-emerald-700',
     },
+  ]
+
+  const todaySummary = [
+    { label: 'Total today', value: todayApts.length },
+    { label: 'Pending', value: todayApts.filter(a => a.status === 'pending').length },
+    { label: 'In queue', value: todayApts.filter(a => ['queued', 'in_progress'].includes(a.status)).length },
+    { label: 'Completed', value: todayApts.filter(a => a.status === 'completed').length },
+  ]
+
+  const quickLinks = [
+    { to: '/admin/queue', icon: ListOrdered, label: 'Queue management', sub: 'Confirm appointments', accent: 'bg-teal-100 text-teal-700' },
+    { to: '/admin/doctors', icon: Stethoscope, label: 'Manage doctors', sub: `${doctors.length} registered`, accent: 'bg-sky-100 text-sky-700' },
+    { to: '/admin/appointments', icon: Calendar, label: 'All appointments', sub: `${appointments.length} total`, accent: 'bg-indigo-100 text-indigo-700' },
+    { to: '/admin/patients', icon: Users, label: 'All patients', sub: `${uniquePatients.length} registered`, accent: 'bg-emerald-100 text-emerald-700' },
   ]
 
   return (
     <DashboardLayout links={adminLinks}>
-      <div className="p-8 animate-fade-in bg-gradient-to-b from-emerald-50/40 via-white to-white min-h-full">
+      <div className="p-6 md:p-8 bg-slate-50 min-h-full">
 
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
           <div>
-            <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-100 rounded-full px-3 py-1 mb-3">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span className="text-[11px] font-extrabold uppercase tracking-widest text-emerald-700">
-                CareLink Admin
+            <div className="flex items-center gap-2 text-teal-700 mb-1.5">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-teal-600" />
               </span>
+              <span className="text-xs font-semibold uppercase tracking-wide">CareLink admin</span>
             </div>
-            <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">Analytics Dashboard</h1>
-            <p className="text-slate-500 text-sm mt-1.5 font-medium">
+            <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">Analytics dashboard</h1>
+            <p className="text-sm text-slate-500 mt-1">
               {new Date().toLocaleDateString('en-PK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <div className="text-xs text-slate-600 font-semibold bg-white border border-slate-200 px-3.5 py-2.5 rounded-xl shadow-sm">
-              Updated: {lastUpdated.toLocaleTimeString()}
+            <div className="text-xs text-slate-500 font-medium bg-white border border-slate-200 px-3 py-2 rounded-lg">
+              Updated {lastUpdated.toLocaleTimeString()}
             </div>
             <button onClick={fetchData}
-              className="flex items-center gap-2 bg-gradient-to-r from-emerald-500 to-sky-500 text-white px-5 py-2.5 rounded-xl text-xs font-extrabold hover:shadow-lg hover:shadow-emerald-200 transition-all">
-              <RefreshCw size={14} /> Refresh
+              className="flex items-center gap-2 bg-teal-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold hover:bg-teal-800 transition-colors shadow-sm">
+              <RefreshCw size={15} /> Refresh
             </button>
           </div>
         </div>
 
         {loading ? (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-            {[...Array(4)].map((_, i) => <div key={i} className="h-32 bg-slate-100 rounded-2xl animate-pulse" />)}
+            {[...Array(4)].map((_, i) => <div key={i} className="h-28 bg-white border border-slate-200 rounded-xl animate-pulse" />)}
           </div>
         ) : (
           <>
             {/* KPI Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-5 mb-8">
-              {kpiCards.map((card, i) => (
-                <div key={card.label}
-                  style={{ animationDelay: `${i * 0.05}s` }}
-                  className={`relative overflow-hidden animate-fade-up bg-gradient-to-br ${card.grad} border-2 ${card.border} rounded-2xl p-6 shadow-lg hover:shadow-2xl hover:shadow-slate-300/50 hover:-translate-y-1.5 transition-all duration-300`}>
-                  <span className={`absolute top-0 left-0 right-0 h-1.5 ${card.chip.split(' ')[0]}`} />
-                  <card.icon size={92} strokeWidth={1.5} className={`absolute -right-4 -top-2 ${card.text} opacity-[0.08]`} />
-                  <div className="relative flex items-start justify-between mb-5">
-                    <div className={`w-12 h-12 ${card.chip} text-white rounded-2xl flex items-center justify-center shadow-lg`}>
-                      <card.icon size={22} strokeWidth={2.25} />
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+              {kpiCards.map((card) => (
+                <div key={card.label} className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${card.accent}`}>
+                      <card.icon size={18} strokeWidth={2.25} />
                     </div>
-                    <span className={`text-xs font-extrabold px-2.5 py-1 rounded-full ${card.pill}`}>
-                      {card.trend}
-                    </span>
                   </div>
-                  <div className="relative text-4xl font-extrabold text-slate-900 mb-1 tracking-tight">{card.value}</div>
-                  <div className="relative text-sm font-bold text-slate-700 mb-0.5">{card.label}</div>
-                  <div className="relative text-xs text-slate-400 font-medium">{card.sub}</div>
+                  <div className="text-2xl font-bold text-slate-900 tracking-tight">{card.value}</div>
+                  <div className="text-sm font-semibold text-slate-700 mt-1">{card.label}</div>
+                  <div className="text-xs text-slate-400 mt-0.5">{card.sub}</div>
                 </div>
               ))}
             </div>
 
             {/* Today Summary Bar */}
-            <div className="bg-white border-2 border-slate-100 rounded-2xl p-5 mb-6 shadow-lg">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-sm font-extrabold text-slate-800">Today's Overview</h2>
-                <span className="text-xs text-slate-400 font-medium">{today}</span>
-              </div>
+            <Panel title="Today's overview" subtitle={today} className="mb-6">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {[
-                  { label: 'Total Today', value: todayApts.length, grad: 'from-emerald-50', text: 'text-emerald-600' },
-                  { label: 'Pending', value: todayApts.filter(a => a.status === 'pending').length, grad: 'from-amber-50', text: 'text-amber-600' },
-                  { label: 'In Queue', value: todayApts.filter(a => ['queued', 'in_progress'].includes(a.status)).length, grad: 'from-sky-50', text: 'text-sky-600' },
-                  { label: 'Completed', value: todayApts.filter(a => a.status === 'completed').length, grad: 'from-teal-50', text: 'text-teal-600' },
-                ].map(s => (
-                  <div key={s.label} className={`rounded-xl p-4 text-center bg-gradient-to-br ${s.grad} to-white border border-slate-100`}>
-                    <div className={`text-2xl font-extrabold ${s.text}`}>{s.value}</div>
-                    <div className="text-xs text-slate-500 mt-0.5 font-semibold">{s.label}</div>
+                {todaySummary.map(s => (
+                  <div key={s.label} className="rounded-lg p-4 text-center bg-slate-50 border border-slate-100">
+                    <div className="text-xl font-bold text-slate-900">{s.value}</div>
+                    <div className="text-xs text-slate-500 mt-1 font-medium">{s.label}</div>
                   </div>
                 ))}
               </div>
-            </div>
+            </Panel>
 
             {/* Charts Row 1 */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
 
-              {/* Monthly Area Chart */}
-              <div className="md:col-span-2 bg-white border-2 border-slate-100 rounded-2xl p-6 shadow-lg">
-                <div className="flex items-center justify-between mb-5">
-                  <div>
-                    <h2 className="text-sm font-extrabold text-slate-800">Monthly Appointments</h2>
-                    <p className="text-xs text-slate-400 mt-0.5">{new Date().getFullYear()} overview</p>
-                  </div>
+              <Panel
+                title="Monthly appointments"
+                subtitle={`${new Date().getFullYear()} overview`}
+                action={
                   <div className="flex items-center gap-3 text-xs text-slate-500 font-medium">
-                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Total</span>
-                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></span>Completed</span>
+                    <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-teal-600 inline-block" />Total</span>
+                    <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-sky-500 inline-block" />Completed</span>
                   </div>
-                </div>
+                }
+                className="md:col-span-2"
+              >
                 <ResponsiveContainer width="100%" height={220}>
                   <AreaChart data={monthlyData} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
                     <defs>
                       <linearGradient id="totalGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                        <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                        <stop offset="5%" stopColor="#0f766e" stopOpacity={0.18} />
+                        <stop offset="95%" stopColor="#0f766e" stopOpacity={0} />
                       </linearGradient>
                       <linearGradient id="completedGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#0ea5e9" stopOpacity={0.2} />
-                        <stop offset="95%" stopColor="#0ea5e9" stopOpacity={0} />
+                        <stop offset="5%" stopColor="#0284c7" stopOpacity={0.18} />
+                        <stop offset="95%" stopColor="#0284c7" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f0fdf9" />
-                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#9ca3af' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} />
                     <Tooltip content={<CustomTooltip />} />
-                    <Area type="monotone" dataKey="total" name="Total" stroke="#10b981" strokeWidth={2.5} fill="url(#totalGrad)" dot={{ fill: '#10b981', r: 3 }} />
-                    <Area type="monotone" dataKey="completed" name="Completed" stroke="#0ea5e9" strokeWidth={2.5} fill="url(#completedGrad)" dot={{ fill: '#0ea5e9', r: 3 }} />
+                    <Area type="monotone" dataKey="total" name="Total" stroke="#0f766e" strokeWidth={2} fill="url(#totalGrad)" dot={{ fill: '#0f766e', r: 3 }} />
+                    <Area type="monotone" dataKey="completed" name="Completed" stroke="#0284c7" strokeWidth={2} fill="url(#completedGrad)" dot={{ fill: '#0284c7', r: 3 }} />
                   </AreaChart>
                 </ResponsiveContainer>
-              </div>
+              </Panel>
 
-              {/* Status Pie */}
-              <div className="bg-white border-2 border-slate-100 rounded-2xl p-6 shadow-lg">
-                <h2 className="text-sm font-extrabold text-slate-800 mb-1">Status Breakdown</h2>
-                <p className="text-xs text-slate-400 mb-4">All appointments</p>
+              <Panel title="Status breakdown" subtitle="All appointments">
                 {statusData.length === 0 ? (
                   <div className="flex items-center justify-center h-40 text-slate-300 text-sm">No data</div>
                 ) : (
@@ -306,122 +303,99 @@ export default function AdminDashboard() {
                     </PieChart>
                   </ResponsiveContainer>
                 )}
-              </div>
+              </Panel>
             </div>
 
             {/* Charts Row 2 */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
 
-              {/* Monthly Bar */}
-              <div className="bg-white border-2 border-slate-100 rounded-2xl p-6 shadow-lg">
-                <h2 className="text-sm font-extrabold text-slate-800 mb-1">Monthly Breakdown</h2>
-                <p className="text-xs text-slate-400 mb-5">Completed vs Cancelled vs Pending</p>
+              <Panel title="Monthly breakdown" subtitle="Completed vs cancelled vs pending">
                 <ResponsiveContainer width="100%" height={200}>
                   <BarChart data={monthlyData} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f0fdf9" />
-                    <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#9ca3af' }} />
-                    <YAxis tick={{ fontSize: 10, fill: '#9ca3af' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#94a3b8' }} />
+                    <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} />
                     <Tooltip content={<CustomTooltip />} />
                     <Legend wrapperStyle={{ fontSize: '10px' }} />
-                    <Bar dataKey="completed" name="Completed" fill="#10b981" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="completed" name="Completed" fill="#0f766e" radius={[3, 3, 0, 0]} />
                     <Bar dataKey="pending" name="Pending" fill="#f59e0b" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="cancelled" name="Cancelled" fill="#ef4444" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="cancelled" name="Cancelled" fill="#e11d48" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
+              </Panel>
 
-              {/* Doctor Performance */}
-              <div className="bg-white border-2 border-slate-100 rounded-2xl p-6 shadow-lg">
-                <h2 className="text-sm font-extrabold text-slate-800 mb-1">Doctor Performance</h2>
-                <p className="text-xs text-slate-400 mb-5">Total vs Completed</p>
+              <Panel title="Doctor performance" subtitle="Total vs completed">
                 {doctorPerformance.length === 0 ? (
                   <div className="flex items-center justify-center h-40 text-slate-300 text-sm">No data</div>
                 ) : (
                   <ResponsiveContainer width="100%" height={200}>
                     <BarChart data={doctorPerformance} layout="vertical" margin={{ top: 5, right: 20, left: 50, bottom: 5 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f0fdf9" horizontal={false} />
-                      <XAxis type="number" tick={{ fontSize: 10, fill: '#9ca3af' }} />
-                      <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: '#6b7280' }} width={48} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                      <XAxis type="number" tick={{ fontSize: 10, fill: '#94a3b8' }} />
+                      <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: '#64748b' }} width={48} />
                       <Tooltip content={<CustomTooltip />} />
                       <Legend wrapperStyle={{ fontSize: '10px' }} />
-                      <Bar dataKey="total" name="Total" fill="#10b981" radius={[0, 3, 3, 0]} />
-                      <Bar dataKey="completed" name="Completed" fill="#0ea5e9" radius={[0, 3, 3, 0]} />
+                      <Bar dataKey="total" name="Total" fill="#0f766e" radius={[0, 3, 3, 0]} />
+                      <Bar dataKey="completed" name="Completed" fill="#0284c7" radius={[0, 3, 3, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
-              </div>
+              </Panel>
             </div>
 
             {/* Quick Links */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-5 mb-6">
-              {[
-                { to: '/admin/queue', icon: ListOrdered, label: 'Queue Management', sub: 'Confirm appointments', grad: 'from-emerald-50', chip: 'bg-emerald-500 shadow-emerald-200', border: 'border-emerald-100 hover:border-emerald-300' },
-                { to: '/admin/doctors', icon: Stethoscope, label: 'Manage Doctors', sub: `${doctors.length} registered`, grad: 'from-sky-50', chip: 'bg-sky-500 shadow-sky-200', border: 'border-sky-100 hover:border-sky-300' },
-                { to: '/admin/appointments', icon: Calendar, label: 'All Appointments', sub: `${appointments.length} total`, grad: 'from-teal-50', chip: 'bg-teal-500 shadow-teal-200', border: 'border-teal-100 hover:border-teal-300' },
-                { to: '/admin/patients', icon: Users, label: 'All Patients', sub: `${uniquePatients.length} registered`, grad: 'from-cyan-50', chip: 'bg-cyan-500 shadow-cyan-200', border: 'border-cyan-100 hover:border-cyan-300' },
-              ].map(item => (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+              {quickLinks.map(item => (
                 <Link key={item.to} to={item.to}
-                  className={`group relative overflow-hidden bg-gradient-to-br ${item.grad} via-white to-white border-2 ${item.border} rounded-2xl p-5 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300`}>
-                  <item.icon size={70} strokeWidth={1.5} className="absolute -right-3 -top-3 text-slate-700 opacity-[0.06]" />
-                  <div className="relative flex items-start justify-between mb-3">
-                    <div className={`w-11 h-11 ${item.chip} text-white rounded-xl flex items-center justify-center shadow-lg`}>
-                      <item.icon size={19} strokeWidth={2.25} />
+                  className="group bg-white border border-slate-200 rounded-xl p-5 shadow-sm hover:shadow-md hover:border-slate-300 transition-all">
+                  <div className="flex items-start justify-between mb-3">
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${item.accent}`}>
+                      <item.icon size={18} strokeWidth={2.25} />
                     </div>
-                    <ArrowUpRight size={15} className="text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+                    <ArrowUpRight size={15} className="text-slate-300 group-hover:text-slate-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
                   </div>
-                  <div className="relative text-sm font-extrabold text-slate-800">{item.label}</div>
-                  <div className="relative text-xs text-slate-400 mt-0.5">{item.sub}</div>
+                  <div className="text-sm font-bold text-slate-800">{item.label}</div>
+                  <div className="text-xs text-slate-400 mt-0.5">{item.sub}</div>
                 </Link>
               ))}
             </div>
 
             {/* Recent Appointments Table */}
-            <div className="bg-white border-2 border-slate-100 rounded-2xl overflow-hidden shadow-lg">
-              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-emerald-50 to-sky-50">
-                <h2 className="text-sm font-extrabold text-slate-800">Recent Appointments</h2>
-                <Link to="/admin/appointments" className="text-xs text-emerald-700 hover:underline font-bold flex items-center gap-1">
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+                <h2 className="text-sm font-bold text-slate-800">Recent appointments</h2>
+                <Link to="/admin/appointments" className="text-xs text-teal-700 hover:underline font-semibold flex items-center gap-1">
                   View all <ArrowUpRight size={11} />
                 </Link>
               </div>
               {appointments.slice(0, 8).length === 0 ? (
-                <div className="text-center py-12 text-slate-300 text-sm">No appointments yet</div>
+                <div className="text-center py-12 text-slate-400 text-sm">No appointments yet</div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full">
-                    <thead className="bg-slate-50">
-                      <tr className="text-xs font-bold text-slate-400">
+                    <thead className="bg-slate-50 border-b border-slate-200">
+                      <tr className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
                         <th className="text-left px-6 py-3">Patient</th>
                         <th className="text-left px-6 py-3">Doctor</th>
-                        <th className="text-left px-6 py-3">Date & Time</th>
+                        <th className="text-left px-6 py-3">Date & time</th>
                         <th className="text-left px-6 py-3">Fee</th>
                         <th className="text-left px-6 py-3">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-50">
-                      {appointments.slice(0, 8).map(apt => {
-                        const statusMap = {
-                          pending: { bg: 'bg-amber-100', text: 'text-amber-700' },
-                          confirmed: { bg: 'bg-sky-100', text: 'text-sky-700' },
-                          queued: { bg: 'bg-emerald-100', text: 'text-emerald-700' },
-                          in_progress: { bg: 'bg-teal-100', text: 'text-teal-700' },
-                          completed: { bg: 'bg-slate-100', text: 'text-slate-500' },
-                          cancelled: { bg: 'bg-rose-100', text: 'text-rose-700' },
-                        }
-                        const s = statusMap[apt.status] || { bg: 'bg-slate-100', text: 'text-slate-500' }
-                        return (
-                          <tr key={apt._id} className="hover:bg-emerald-50/40 transition-colors">
-                            <td className="px-6 py-3 text-xs font-bold text-slate-800">{apt.patientId?.name}</td>
-                            <td className="px-6 py-3 text-xs text-slate-500">{apt.doctorId?.name}</td>
-                            <td className="px-6 py-3 text-xs text-slate-400">{apt.date} — {apt.time}</td>
-                            <td className="px-6 py-3 text-xs font-bold text-slate-700">PKR {apt.fee}</td>
-                            <td className="px-6 py-3">
-                              <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${s.bg} ${s.text}`}>
-                                {apt.status.replace('_', ' ')}
-                              </span>
-                            </td>
-                          </tr>
-                        )
-                      })}
+                    <tbody className="divide-y divide-slate-100">
+                      {appointments.slice(0, 8).map(apt => (
+                        <tr key={apt._id} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-6 py-3.5 text-sm font-semibold text-slate-800">{apt.patientId?.name}</td>
+                          <td className="px-6 py-3.5 text-sm text-slate-500">{apt.doctorId?.name}</td>
+                          <td className="px-6 py-3.5 text-xs text-slate-400">{apt.date} · {apt.time}</td>
+                          <td className="px-6 py-3.5 text-sm font-semibold text-slate-700">PKR {apt.fee}</td>
+                          <td className="px-6 py-3.5">
+                            <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${statusBadge(apt.status)}`}>
+                              {apt.status.replace('_', ' ')}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
