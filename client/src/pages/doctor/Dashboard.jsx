@@ -17,7 +17,7 @@ const doctorLinks = [
   { to: '/doctor/availability', icon: CalendarDays, label: 'Availability' },
 ]
 
-const API_BASE_URL = 'http://localhost:5000'
+const API_BASE_URL = import.meta.env.VITE_API_URL;
 
 // Handles both cases: full URL from cloud storage, or relative "/uploads/x.png" path
 const getImageUrl = (imagePath) => {

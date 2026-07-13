@@ -9,7 +9,7 @@ import {
 import api from '../services/api'
 import heroDoctorImg from '../assets/hero-doctor.png'
 
-const API_BASE_URL = 'http://localhost:5000'
+const API_BASE_URL = import.meta.env.VITE_API_URL;
 
 const getImageUrl = (imagePath) => {
   if (!imagePath) return null

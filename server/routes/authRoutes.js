@@ -38,7 +38,7 @@ router.post('/upload', protect, upload.single('image'), (req, res) => {
     if (!req.file) {
       return res.status(400).json({ message: 'No file uploaded' })
     }
-    const url = `http://localhost:5000/uploads/${req.file.filename}`
+    const url = `${process.env.BASE_URL}/uploads/${req.file.filename}`
     res.json({ url })
   } catch (err) {
     res.status(500).json({ message: err.message })

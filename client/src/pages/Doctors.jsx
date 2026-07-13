@@ -15,7 +15,7 @@ import api from "../services/api";
 import HeroDoctor from "../assets/images/hero-doctor.png";
 
 // Backend base URL - move to .env (VITE_API_URL) for production
-const API_BASE_URL = "http://localhost:5000";
+const API_BASE_URL = import.meta.env.VITE_API_URL;
 
 // Safely builds the full image URL regardless of how the backend
 // stored/returned the path (full URL, "/uploads/x.png", "uploads/x.png")
